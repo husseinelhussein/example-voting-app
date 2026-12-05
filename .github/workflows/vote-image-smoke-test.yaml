@@ -1,0 +1,25 @@
+name: Vote image smoke test
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  vote-smoke-test:
+    name: Build and smoke test vote image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out pull request
+        uses: actions/checkout@v5
+
+      - name: Build vote image
+        run: docker build --target final -f vote/Dockerfile -t vote-smoke:pr vote
+
+      - name: Smoke test vote image
+        env:
+          HOST_PORT: "18080"
+        run: bash .github/scripts/vote-image-smoke-test.sh
