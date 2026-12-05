@@ -1,0 +1,73 @@
+name: Vote image smoke test
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  vote-smoke-test:
+    name: Build and smoke test vote image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out pull request
+        uses: actions/checkout@v4
+
+      - name: Build vote image
+        run: docker build --target final -f vote/Dockerfile -t vote-smoke:pr vote
+
+      - name: Smoke test vote image
+        env:
+          HOST_PORT: "18080"
+        run: |
+          set -euo pipefail
+
+          container_name="vote-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          image_name="vote-smoke:pr"
+          response_file="$(mktemp)"
+
+          cleanup() {
+            local status=$?
+            if [[ "$status" -ne 0 ]]; then
+              echo "::group::Vote container logs"
+              docker logs "$container_name" 2>&1 || true
+              echo "::endgroup::"
+            fi
+            docker rm -f "$container_name" >/dev/null 2>&1 || true
+            rm -f "$response_file"
+            exit "$status"
+          }
+          trap cleanup EXIT
+
+          docker run -d \
+            --name "$container_name" \
+            --publish "127.0.0.1:${HOST_PORT}:80" \
+            "$image_name" >/dev/null
+
+          deadline=$((SECONDS + 60))
+          while (( SECONDS < deadline )); do
+            if [[ "$(docker inspect -f '{{.State.Running}}' "$container_name")" != "true" ]]; then
+              echo "Vote container exited before becoming ready."
+              exit 1
+            fi
+
+            http_code="$(curl --silent --show-error \
+              --output "$response_file" \
+              --write-out '%{http_code}' \
+              --max-time 2 \
+              "http://127.0.0.1:${HOST_PORT}/" || true)"
+
+            if [[ "$http_code" == "200" ]]; then
+              echo "Vote smoke test passed: GET / returned HTTP 200."
+              exit 0
+            fi
+
+            echo "GET / returned HTTP ${http_code:-000}; retrying."
+            sleep 2
+          done
+
+          echo "Vote smoke test timed out after 60 seconds."
+          exit 1
