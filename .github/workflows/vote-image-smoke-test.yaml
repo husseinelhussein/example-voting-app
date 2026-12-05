@@ -14,7 +14,7 @@ jobs:
 
     steps:
       - name: Check out pull request
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Build vote image
         run: docker build --target final -f vote/Dockerfile -t vote-smoke:pr vote
