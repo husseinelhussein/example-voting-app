@@ -29,6 +29,7 @@ jobs:
           image_name="vote-smoke:pr"
           response_file="$(mktemp)"
 
+          # shellcheck disable=SC2329
           cleanup() {
             local status=$?
             if [[ "$status" -ne 0 ]]; then
