@@ -18,22 +18,16 @@ The job fails if the container exits, the request does not return HTTP 200, or t
 - Reopen the pull request if needed, which triggers the `reopened` event.
 - In the GitHub **Actions** tab, open the latest `Vote image smoke test` run and select **Re-run jobs**.
 
+The workflow delegates container startup, readiness retries, HTTP verification, log capture, and cleanup to `.github/scripts/vote-image-smoke-test.sh`.
+
 For a local equivalent, from the repository root:
 
 ```bash
 docker build --target final -f vote/Dockerfile -t vote-smoke:pr vote
-
-docker run -d \
-  --name vote-smoke-local \
-  --publish 127.0.0.1:18080:80 \
-  vote-smoke:pr
-
-curl --fail --show-error http://127.0.0.1:18080/
-docker logs vote-smoke-local
-docker rm -f vote-smoke-local
+HOST_PORT=18080 IMAGE_NAME=vote-smoke:pr bash .github/scripts/vote-image-smoke-test.sh
 ```
 
-The local command above should be retried while the application starts; the CI workflow performs that retry loop automatically.
+The script retries while the application starts, requires an exact HTTP 200 response, prints container logs on failure, and removes the test container afterward.
 
 ## Limitation
 
